@@ -14,6 +14,7 @@ data class ALSearchItem(
     val chapters: Long?,
     val averageScore: Int?,
     val staff: ALStaff,
+    val countryOfOrigin: String = "",
 ) {
     fun toALManga(): ALManga = ALManga(
         remoteId = id,
