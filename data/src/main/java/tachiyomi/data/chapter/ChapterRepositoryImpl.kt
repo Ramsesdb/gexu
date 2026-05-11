@@ -17,7 +17,7 @@ class ChapterRepositoryImpl(
         return try {
             handler.await(inTransaction = true) {
                 chapters.map { chapter ->
-                    chaptersQueries.insert(
+                    val chapterId = chaptersQueries.insertReturningId(
                         chapter.mangaId,
                         chapter.url,
                         chapter.name,
@@ -30,9 +30,8 @@ class ChapterRepositoryImpl(
                         chapter.dateFetch,
                         chapter.dateUpload,
                         chapter.version,
-                    )
-                    val lastInsertId = chaptersQueries.selectLastInsertedRowId().executeAsOne()
-                    chapter.copy(id = lastInsertId)
+                    ).executeAsOne()
+                    chapter.copy(id = chapterId)
                 }
             }
         } catch (e: Exception) {
