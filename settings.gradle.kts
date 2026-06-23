@@ -15,7 +15,10 @@ dependencyResolutionManagement {
         }
     }
     // Preferir repos definidos aquí sobre los de proyecto
+    @Suppress("UnstableApiUsage")
     repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
+
+    @Suppress("UnstableApiUsage")
     repositories {
         google()
         mavenCentral()
@@ -34,7 +37,6 @@ include(":core:common")
 include(":data")
 include(":domain")
 include(":i18n")
-include(":macrobenchmark")
 include(":presentation-core")
 include(":presentation-widget")
 include(":source-api")

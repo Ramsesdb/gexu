@@ -11,10 +11,18 @@ plugins {
 kotlin {
     android {
         namespace = "tachiyomi.i18n"
+
+        // TODO(antsy): Remove when https://youtrack.jetbrains.com/issue/KT-83319 is resolved
+        withHostTest { }
+
+        lint {
+            disable.addAll(listOf("MissingTranslation", "ExtraTranslation", "MissingQuantity"))
+            abortOnError = false
+            warningsAsErrors = false
+        }
     }
 
     @OptIn(ExperimentalKotlinGradlePluginApi::class)
-    @Suppress("UnstableApiUsage")
     dependencies {
         api(libs.moko.resources)
     }
@@ -32,14 +40,6 @@ androidComponents {
         val variantName = variant.name.replaceFirstChar { it.uppercase() }
         val task = tasks.register<GenerateLocalesConfigTask>("generate${variantName}LocalesConfig")
         resSource.addGeneratedSourceDirectory(task) { it.outputDir }
-    }
-}
-
-android {
-    lint {
-        disable.addAll(listOf("MissingTranslation", "ExtraTranslation", "MissingQuantity"))
-        abortOnError = false
-        warningsAsErrors = false
     }
 }
 
