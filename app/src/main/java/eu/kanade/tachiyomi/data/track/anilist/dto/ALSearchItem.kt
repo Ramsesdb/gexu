@@ -9,7 +9,6 @@ data class ALSearchItem(
     val coverImage: ItemCover,
     val description: String?,
     val format: String,
-    val countryOfOrigin: String,
     val status: String?,
     val startDate: ALFuzzyDate,
     val chapters: Long?,
