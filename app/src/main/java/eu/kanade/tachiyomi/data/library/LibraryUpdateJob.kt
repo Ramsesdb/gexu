@@ -18,10 +18,7 @@ import androidx.work.WorkInfo
 import androidx.work.WorkQuery
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
-import eu.kanade.domain.chapter.interactor.SyncChaptersWithSource
 import eu.kanade.domain.manga.interactor.UpdateManga
-import eu.kanade.domain.manga.model.toSManga
-import eu.kanade.tachiyomi.data.cache.CoverCache
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.network.HttpException
@@ -44,6 +41,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import logcat.LogPriority
 import mihon.domain.chapter.interactor.FilterChaptersForDownload
+import mihon.domain.source.interactor.UpdateMangaFromRemote
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.preference.getAndSet
 import tachiyomi.core.common.util.lang.withIOContext
@@ -87,13 +85,12 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
     private val sourceManager: SourceManager = Injekt.get()
     private val libraryPreferences: LibraryPreferences = Injekt.get()
     private val downloadManager: DownloadManager = Injekt.get()
-    private val coverCache: CoverCache = Injekt.get()
     private val getLibraryManga: GetLibraryManga = Injekt.get()
     private val getManga: GetManga = Injekt.get()
-    private val updateManga: UpdateManga = Injekt.get()
-    private val syncChaptersWithSource: SyncChaptersWithSource = Injekt.get()
     private val fetchInterval: FetchInterval = Injekt.get()
     private val filterChaptersForDownload: FilterChaptersForDownload = Injekt.get()
+    private val updateMangaFromRemote: UpdateMangaFromRemote = Injekt.get()
+    private val updateManga: UpdateManga = Injekt.get()
 
     private val notifier = LibraryUpdateNotifier(context)
 
@@ -336,37 +333,30 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
         val source = sourceManager.getOrStub(manga.source)
         var currentManga = manga
 
-        // Update manga metadata if needed
-        if (libraryPreferences.autoUpdateMetadata.get()) {
-            try {
-                val networkManga = source.getMangaDetails(currentManga.toSManga())
-                updateManga.awaitUpdateFromSource(currentManga, networkManga, manualFetch = false, coverCache)
-            } catch (e: Exception) {
-                if (e is HttpException && e.code == 404 && source is CatalogueSource) {
-                    val newUrl = smartFindUrl(source, currentManga)
-                    if (newUrl != null) {
-                        updateManga.await(MangaUpdate(id = currentManga.id, url = newUrl))
-                        currentManga = currentManga.copy(url = newUrl)
-                        val networkManga = source.getMangaDetails(currentManga.toSManga())
-                        updateManga.awaitUpdateFromSource(currentManga, networkManga, manualFetch = false, coverCache)
-                    } else {
-                        throw e
-                    }
-                } else {
-                    throw e
-                }
-            }
-        }
-
-        val chapters = try {
-            source.getChapterList(currentManga.toSManga())
+        val update = try {
+            updateMangaFromRemote(
+                source = source,
+                manga = currentManga,
+                fetchDetails = libraryPreferences.autoUpdateMetadata.get(),
+                fetchChapters = true,
+                fetchWindow = fetchWindow,
+            )
+                .getOrThrow()
         } catch (e: Exception) {
+            // Auto-heal mangas whose source URL changed (404): find the new URL and retry once.
             if (e is HttpException && e.code == 404 && source is CatalogueSource) {
                 val newUrl = smartFindUrl(source, currentManga)
                 if (newUrl != null) {
                     updateManga.await(MangaUpdate(id = currentManga.id, url = newUrl))
                     currentManga = currentManga.copy(url = newUrl)
-                    source.getChapterList(currentManga.toSManga())
+                    updateMangaFromRemote(
+                        source = source,
+                        manga = currentManga,
+                        fetchDetails = libraryPreferences.autoUpdateMetadata.get(),
+                        fetchChapters = true,
+                        fetchWindow = fetchWindow,
+                    )
+                        .getOrThrow()
                 } else {
                     throw e
                 }
@@ -375,11 +365,7 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
             }
         }
 
-        // Get manga from database to account for if it was removed during the update and
-        // to get latest data so it doesn't get overwritten later on
-        val dbManga = getManga.await(currentManga.id)?.takeIf { it.favorite } ?: return emptyList()
-
-        return syncChaptersWithSource.await(chapters, dbManga, source, false, fetchWindow)
+        return if (update.manga.favorite) update.newChapters else emptyList()
     }
 
     private suspend fun smartFindUrl(source: CatalogueSource, manga: Manga): String? {

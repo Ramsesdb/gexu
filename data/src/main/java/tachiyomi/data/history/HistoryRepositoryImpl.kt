@@ -1,48 +1,57 @@
 package tachiyomi.data.history
+
+import app.cash.sqldelight.async.coroutines.awaitAsList
+import app.cash.sqldelight.async.coroutines.awaitAsOne
+import app.cash.sqldelight.async.coroutines.awaitAsOneOrNull
 import kotlinx.coroutines.flow.Flow
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
-import tachiyomi.data.DatabaseHandler
+import tachiyomi.data.Database
+import tachiyomi.data.subscribeToList
 import tachiyomi.domain.history.model.History
 import tachiyomi.domain.history.model.HistoryUpdate
 import tachiyomi.domain.history.model.HistoryWithRelations
 import tachiyomi.domain.history.repository.HistoryRepository
 
 class HistoryRepositoryImpl(
-    private val handler: DatabaseHandler,
+    private val database: Database,
 ) : HistoryRepository {
 
     override fun getHistory(query: String): Flow<List<HistoryWithRelations>> {
-        return handler.subscribeToList {
-            historyViewQueries.history(query, HistoryMapper::mapHistoryWithRelations)
-        }
+        return database.historyViewQueries
+            .history(query, HistoryMapper::mapHistoryWithRelations)
+            .subscribeToList()
     }
 
     override suspend fun getLastHistory(): HistoryWithRelations? {
-        return handler.awaitOneOrNull {
-            historyViewQueries.getLatestHistory(HistoryMapper::mapHistoryWithRelations)
-        }
+        return database.historyViewQueries
+            .getLatestHistory(HistoryMapper::mapHistoryWithRelations)
+            .awaitAsOneOrNull()
     }
 
     override suspend fun getTotalReadDuration(): Long {
-        return handler.awaitOne { historyQueries.getReadDuration() }
+        return database.historyQueries
+            .getReadDuration()
+            .awaitAsOne()
     }
 
     override suspend fun getReadDurationByManga(limit: Long): List<Pair<Long, Long>> {
-        return handler.awaitList {
-            historyQueries.getReadDurationByManga(limit) { mangaId, duration ->
+        return database.historyQueries
+            .getReadDurationByManga(limit) { mangaId, duration ->
                 mangaId to (duration ?: 0L)
             }
-        }
+            .awaitAsList()
     }
 
     override suspend fun getDaysReadLastWeek(): Long {
         val weekAgo = System.currentTimeMillis() - (7 * 24 * 60 * 60 * 1000)
-        return handler.awaitOne { historyQueries.getDaysReadLastWeek(java.util.Date(weekAgo)) }
+        return database.historyQueries
+            .getDaysReadLastWeek(java.util.Date(weekAgo))
+            .awaitAsOne()
     }
 
     override suspend fun getReadingStreak(): Int {
-        val dates = handler.awaitList { historyQueries.getDistinctReadingDays() }
+        val dates = database.historyQueries.getDistinctReadingDays().awaitAsList()
         if (dates.isEmpty()) return 0
 
         val dateFormat = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
@@ -76,12 +85,14 @@ class HistoryRepositoryImpl(
     }
 
     override suspend fun getHistoryByMangaId(mangaId: Long): List<History> {
-        return handler.awaitList { historyQueries.getHistoryByMangaId(mangaId, HistoryMapper::mapHistory) }
+        return database.historyQueries
+            .getHistoryByMangaId(mangaId, HistoryMapper::mapHistory)
+            .awaitAsList()
     }
 
     override suspend fun resetHistory(historyId: Long) {
         try {
-            handler.await { historyQueries.resetHistoryById(historyId) }
+            database.historyQueries.resetHistoryById(historyId)
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, throwable = e)
         }
@@ -89,7 +100,7 @@ class HistoryRepositoryImpl(
 
     override suspend fun resetHistoryByMangaId(mangaId: Long) {
         try {
-            handler.await { historyQueries.resetHistoryByMangaId(mangaId) }
+            database.historyQueries.resetHistoryByMangaId(mangaId)
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, throwable = e)
         }
@@ -97,7 +108,7 @@ class HistoryRepositoryImpl(
 
     override suspend fun deleteAllHistory(): Boolean {
         return try {
-            handler.await { historyQueries.removeAllHistory() }
+            database.historyQueries.removeAllHistory()
             true
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, throwable = e)
@@ -107,19 +118,17 @@ class HistoryRepositoryImpl(
 
     override suspend fun upsertHistory(historyUpdate: HistoryUpdate) {
         try {
-            handler.await {
-                historyQueries.upsert(
-                    historyUpdate.chapterId,
-                    historyUpdate.readAt,
-                    historyUpdate.sessionReadDuration,
-                )
-            }
+            database.historyQueries.upsert(
+                historyUpdate.chapterId,
+                historyUpdate.readAt,
+                historyUpdate.sessionReadDuration,
+            )
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, throwable = e)
         }
     }
 
     override suspend fun getMaxChapterReadForManga(mangaId: Long): Double {
-        return handler.awaitOne { historyQueries.getMaxChapterReadForManga(mangaId) }
+        return database.historyQueries.getMaxChapterReadForManga(mangaId).awaitAsOne()
     }
 }

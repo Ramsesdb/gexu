@@ -61,11 +61,11 @@ data object MoreTab : Tab {
 
     @Composable
     override fun Content() {
-        val context = LocalContext.current
         val navigator = LocalNavigator.currentOrThrow
         val screenModel = rememberScreenModel { MoreScreenModel() }
         val downloadQueueState by screenModel.downloadQueueState.collectAsState()
         val scope = rememberCoroutineScope()
+        val context = LocalContext.current
 
         // Check network state to determine if Updates should be shown here
         // When online: Gexu AI is in nav, show Updates here

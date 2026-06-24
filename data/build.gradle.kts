@@ -17,6 +17,8 @@ android {
                 schemaOutputDirectory.set(project.file("./src/main/sqldelight"))
                 // Desactivar verificación de migraciones para evitar fallo de SQLite JDBC nativo en entornos donde no está disponible
                 verifyMigrations.set(false)
+                // Re-adopt upstream async SQLDelight stack (Fase 3)
+                generateAsync.set(true)
             }
         }
     }
