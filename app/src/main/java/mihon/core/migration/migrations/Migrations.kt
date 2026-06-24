@@ -8,6 +8,5 @@ val migrations: List<Migration>
         SetupLibraryUpdateMigration(),
         TrustExtensionRepositoryMigration(),
         CategoryPreferencesCleanupMigration(),
-        DefaultExtensionReposMigration(),
         InstallationIdMigration(),
     )

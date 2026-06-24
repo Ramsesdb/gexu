@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.di
 
 import eu.kanade.tachiyomi.network.NetworkHelper
 import kotlinx.serialization.json.Json
+import tachiyomi.data.Database
 import tachiyomi.data.ai.AiConversationRepositoryImpl
 import tachiyomi.data.ai.AiRepositoryImpl
 import tachiyomi.domain.ai.AiPreferences
@@ -34,7 +35,7 @@ class AiModule : InjektModule {
 
         addSingletonFactory<AiConversationRepository> {
             AiConversationRepositoryImpl(
-                handler = get(),
+                database = get<Database>(),
             )
         }
 
@@ -68,7 +69,7 @@ class AiModule : InjektModule {
 
         addSingletonFactory<tachiyomi.domain.ai.repository.VectorStore> {
             tachiyomi.data.ai.VectorStoreImpl(
-                handler = get(),
+                database = get<Database>(),
             )
         }
 

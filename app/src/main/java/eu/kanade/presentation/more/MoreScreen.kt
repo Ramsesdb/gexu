@@ -50,9 +50,7 @@ fun MoreScreen(
     Scaffold { contentPadding ->
         ScrollbarLazyColumn(contentPadding = contentPadding) {
             item {
-                LogoHeader(
-                    iconPadding = PaddingValues(vertical = 32.dp),
-                )
+                LogoHeader()
             }
             item {
                 SwitchPreferenceWidget(

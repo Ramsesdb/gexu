@@ -1,20 +1,21 @@
 package tachiyomi.data.novelcontext
 
+import app.cash.sqldelight.async.coroutines.awaitAsOneOrNull
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
-import tachiyomi.data.DatabaseHandler
+import tachiyomi.data.Database
 import tachiyomi.domain.novelcontext.model.NovelContext
 import tachiyomi.domain.novelcontext.repository.NovelContextRepository
 
 class NovelContextRepositoryImpl(
-    private val handler: DatabaseHandler,
+    private val database: Database,
 ) : NovelContextRepository {
 
     override suspend fun getByMangaId(mangaId: Long): NovelContext? {
         return try {
-            handler.awaitOneOrNull {
-                novel_contextQueries.getByMangaId(mangaId, ::mapNovelContext)
-            }
+            database.novel_contextQueries
+                .getByMangaId(mangaId, ::mapNovelContext)
+                .awaitAsOneOrNull()
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e) { "Error getting novel context for manga $mangaId" }
             null
@@ -23,15 +24,13 @@ class NovelContextRepositoryImpl(
 
     override suspend fun upsert(context: NovelContext) {
         try {
-            handler.await {
-                novel_contextQueries.upsert(
-                    mangaId = context.mangaId,
-                    summaryText = context.summaryText,
-                    lastPage = context.summaryLastPage.toLong(),
-                    chapterNumber = context.summaryChapterNumber,
-                    updatedAt = context.updatedAt,
-                )
-            }
+            database.novel_contextQueries.upsert(
+                mangaId = context.mangaId,
+                summaryText = context.summaryText,
+                lastPage = context.summaryLastPage.toLong(),
+                chapterNumber = context.summaryChapterNumber,
+                updatedAt = context.updatedAt,
+            )
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e) { "Error upserting novel context for manga ${context.mangaId}" }
         }
@@ -39,7 +38,7 @@ class NovelContextRepositoryImpl(
 
     override suspend fun delete(mangaId: Long) {
         try {
-            handler.await { novel_contextQueries.delete(mangaId) }
+            database.novel_contextQueries.delete(mangaId)
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e) { "Error deleting novel context for manga $mangaId" }
         }
@@ -47,7 +46,7 @@ class NovelContextRepositoryImpl(
 
     override suspend fun deleteAll() {
         try {
-            handler.await { novel_contextQueries.deleteAll() }
+            database.novel_contextQueries.deleteAll()
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e) { "Error deleting all novel contexts" }
         }

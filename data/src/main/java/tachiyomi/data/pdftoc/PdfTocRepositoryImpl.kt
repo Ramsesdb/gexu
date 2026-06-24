@@ -1,20 +1,22 @@
 package tachiyomi.data.pdftoc
 
+import app.cash.sqldelight.async.coroutines.awaitAsList
+import app.cash.sqldelight.async.coroutines.awaitAsOne
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
-import tachiyomi.data.DatabaseHandler
+import tachiyomi.data.Database
 import tachiyomi.domain.pdftoc.model.PdfTocEntry
 import tachiyomi.domain.pdftoc.repository.PdfTocRepository
 
 class PdfTocRepositoryImpl(
-    private val handler: DatabaseHandler,
+    private val database: Database,
 ) : PdfTocRepository {
 
     override suspend fun getTocByChapterId(chapterId: Long): List<PdfTocEntry> {
         return try {
-            handler.awaitList {
-                pdf_toc_entriesQueries.getTocByChapterId(chapterId, ::mapPdfTocEntry)
-            }
+            database.pdf_toc_entriesQueries
+                .getTocByChapterId(chapterId, ::mapPdfTocEntry)
+                .awaitAsList()
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e) { "Error getting TOC entries for chapter $chapterId" }
             emptyList()
@@ -23,9 +25,9 @@ class PdfTocRepositoryImpl(
 
     override suspend fun insertAll(entries: List<PdfTocEntry>) {
         try {
-            handler.await(inTransaction = true) {
+            database.transaction {
                 entries.forEach { entry ->
-                    pdf_toc_entriesQueries.insertTocEntry(
+                    database.pdf_toc_entriesQueries.insertTocEntry(
                         chapterId = entry.chapterId,
                         title = entry.title,
                         pageNumber = entry.pageNumber.toLong(),
@@ -41,7 +43,7 @@ class PdfTocRepositoryImpl(
 
     override suspend fun deleteByChapterId(chapterId: Long) {
         try {
-            handler.await { pdf_toc_entriesQueries.deleteByChapterId(chapterId) }
+            database.pdf_toc_entriesQueries.deleteByChapterId(chapterId)
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e) { "Error deleting TOC entries for chapter $chapterId" }
         }
@@ -49,7 +51,7 @@ class PdfTocRepositoryImpl(
 
     override suspend fun hasTocEntries(chapterId: Long): Boolean {
         return try {
-            handler.awaitOne { pdf_toc_entriesQueries.hasTocEntries(chapterId) }
+            database.pdf_toc_entriesQueries.hasTocEntries(chapterId).awaitAsOne()
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e) { "Error checking TOC entries for chapter $chapterId" }
             false
@@ -58,7 +60,7 @@ class PdfTocRepositoryImpl(
 
     override suspend fun getTocCount(chapterId: Long): Long {
         return try {
-            handler.awaitOne { pdf_toc_entriesQueries.getTocCount(chapterId) }
+            database.pdf_toc_entriesQueries.getTocCount(chapterId).awaitAsOne()
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e) { "Error getting TOC count for chapter $chapterId" }
             0L

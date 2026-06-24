@@ -1,5 +1,8 @@
 package tachiyomi.data.ai
 
+import app.cash.sqldelight.async.coroutines.awaitAsList
+import app.cash.sqldelight.async.coroutines.awaitAsOne
+import app.cash.sqldelight.async.coroutines.awaitAsOneOrNull
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -7,7 +10,7 @@ import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.core.common.util.system.logcat
-import tachiyomi.data.DatabaseHandler
+import tachiyomi.data.Database
 import tachiyomi.domain.ai.repository.VectorStore
 import tachiyomi.domain.ai.service.EmbeddingResult
 import java.nio.ByteBuffer
@@ -23,7 +26,7 @@ import kotlin.math.sqrt
  * - Dimension-aware search for hybrid embedding compatibility
  */
 class VectorStoreImpl(
-    private val handler: DatabaseHandler,
+    private val database: Database,
 ) : VectorStore {
 
     // In-memory cache: Key = MangaID, Value = (Pre-normalized Embedding, Dimension)
@@ -64,9 +67,7 @@ class VectorStoreImpl(
     private suspend fun ensureCacheLoaded() {
         if (isCacheInitialized) return
 
-        val allEmbeddings = handler.awaitList {
-            manga_embeddingsQueries.getAllEmbeddings()
-        }
+        val allEmbeddings = database.manga_embeddingsQueries.getAllEmbeddings().awaitAsList()
 
         // Track dimension counts to determine most common dimension
         val dimensionCounts = mutableMapOf<Int, Int>()
@@ -105,15 +106,13 @@ class VectorStoreImpl(
         val normalized = normalize(result.embedding)
         val bytes = floatArrayToByteArray(normalized)
 
-        handler.await {
-            manga_embeddingsQueries.insertEmbedding(
-                mangaId = mangaId,
-                embedding = bytes,
-                embeddingDim = result.dimension.toLong(),
-                embeddingSource = result.source,
-                indexedAt = System.currentTimeMillis(),
-            )
-        }
+        database.manga_embeddingsQueries.insertEmbedding(
+            mangaId = mangaId,
+            embedding = bytes,
+            embeddingDim = result.dimension.toLong(),
+            embeddingSource = result.source,
+            indexedAt = System.currentTimeMillis(),
+        )
 
         synchronized(cacheLock) {
             memoryCache[mangaId] = CachedEmbedding(
@@ -144,9 +143,8 @@ class VectorStoreImpl(
             return synchronized(cacheLock) { memoryCache[mangaId]?.embedding }
         }
 
-        val bytes = handler.awaitOneOrNull {
-            manga_embeddingsQueries.getEmbedding(mangaId)
-        } ?: return null
+        val bytes = database.manga_embeddingsQueries.getEmbedding(mangaId).awaitAsOneOrNull()
+            ?: return null
 
         return byteArrayToFloatArray(bytes)
     }
@@ -233,16 +231,12 @@ class VectorStoreImpl(
     }
 
     override suspend fun delete(mangaId: Long) {
-        handler.await {
-            manga_embeddingsQueries.deleteEmbedding(mangaId)
-        }
+        database.manga_embeddingsQueries.deleteEmbedding(mangaId)
         synchronized(cacheLock) { memoryCache.remove(mangaId) }
     }
 
     override suspend fun deleteAll() {
-        handler.await {
-            manga_embeddingsQueries.deleteAllEmbeddings()
-        }
+        database.manga_embeddingsQueries.deleteAllEmbeddings()
         synchronized(cacheLock) { memoryCache.clear() }
         isCacheInitialized = true // Empty cache is valid
     }
@@ -252,9 +246,7 @@ class VectorStoreImpl(
      * Useful when re-indexing with a different embedding provider.
      */
     suspend fun deleteBySource(source: String) {
-        handler.await {
-            manga_embeddingsQueries.deleteEmbeddingsForSource(source)
-        }
+        database.manga_embeddingsQueries.deleteEmbeddingsForSource(source)
         synchronized(cacheLock) {
             val keysToRemove = memoryCache.entries.filter { it.value.source == source }.map { it.key }
             keysToRemove.forEach { memoryCache.remove(it) }
@@ -264,9 +256,7 @@ class VectorStoreImpl(
     override suspend fun count(): Long {
         if (isCacheInitialized) return synchronized(cacheLock) { memoryCache.size.toLong() }
 
-        return handler.awaitOne {
-            manga_embeddingsQueries.countEmbeddings()
-        }
+        return database.manga_embeddingsQueries.countEmbeddings().awaitAsOne()
     }
 
     /**
@@ -276,9 +266,7 @@ class VectorStoreImpl(
         if (isCacheInitialized) {
             return synchronized(cacheLock) { memoryCache.values.count { it.dimension == dimension }.toLong() }
         }
-        return handler.awaitOne {
-            manga_embeddingsQueries.countEmbeddingsForDim(dimension.toLong())
-        }
+        return database.manga_embeddingsQueries.countEmbeddingsForDim(dimension.toLong()).awaitAsOne()
     }
 
     /**

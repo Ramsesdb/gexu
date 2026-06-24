@@ -1,7 +1,10 @@
 package tachiyomi.data.manga
 
+import app.cash.sqldelight.async.coroutines.awaitAsList
+import app.cash.sqldelight.async.coroutines.awaitAsOne
 import kotlinx.coroutines.flow.Flow
-import tachiyomi.data.DatabaseHandler
+import tachiyomi.data.Database
+import tachiyomi.data.subscribeToList
 import tachiyomi.domain.manga.model.NoteTag
 import tachiyomi.domain.manga.model.ReaderNote
 import tachiyomi.domain.manga.model.ReaderNoteWithManga
@@ -9,25 +12,23 @@ import tachiyomi.domain.manga.repository.ReaderNotesRepository
 import java.util.Date
 
 class ReaderNotesRepositoryImpl(
-    private val handler: DatabaseHandler,
+    private val database: Database,
 ) : ReaderNotesRepository {
 
     override fun getNotesByMangaId(mangaId: Long): Flow<List<ReaderNote>> {
-        return handler.subscribeToList {
-            reader_notesQueries.getNotesByMangaId(mangaId, ::mapReaderNote)
-        }
+        return database.reader_notesQueries
+            .getNotesByMangaId(mangaId, ::mapReaderNote)
+            .subscribeToList()
     }
 
     override suspend fun getNotesByChapterId(chapterId: Long): List<ReaderNote> {
-        return handler.awaitList {
-            reader_notesQueries.getNotesByChapterId(chapterId, ::mapReaderNote)
-        }
+        return database.reader_notesQueries
+            .getNotesByChapterId(chapterId, ::mapReaderNote)
+            .awaitAsList()
     }
 
     override suspend fun getNotesCountByMangaId(mangaId: Long): Long {
-        return handler.awaitOne {
-            reader_notesQueries.getNotesCountByMangaId(mangaId)
-        }
+        return database.reader_notesQueries.getNotesCountByMangaId(mangaId).awaitAsOne()
     }
 
     override suspend fun insertNote(
@@ -37,79 +38,67 @@ class ReaderNotesRepositoryImpl(
         noteText: String,
         tags: List<NoteTag>,
     ) {
-        handler.await {
-            reader_notesQueries.insertNote(
-                mangaId = mangaId,
-                chapterId = chapterId,
-                pageNumber = pageNumber.toLong(),
-                noteText = noteText,
-                tags = NoteTag.toStorageString(tags),
-                createdAt = Date(),
-            )
-        }
+        database.reader_notesQueries.insertNote(
+            mangaId = mangaId,
+            chapterId = chapterId,
+            pageNumber = pageNumber.toLong(),
+            noteText = noteText,
+            tags = NoteTag.toStorageString(tags),
+            createdAt = Date(),
+        )
     }
 
     override suspend fun updateNote(noteId: Long, noteText: String) {
-        handler.await {
-            reader_notesQueries.updateNote(noteText = noteText, noteId = noteId)
-        }
+        database.reader_notesQueries.updateNote(noteText = noteText, noteId = noteId)
     }
 
     override suspend fun updateNoteTags(noteId: Long, tags: List<NoteTag>) {
-        handler.await {
-            reader_notesQueries.updateNoteTags(
-                tags = NoteTag.toStorageString(tags),
-                noteId = noteId,
-            )
-        }
+        database.reader_notesQueries.updateNoteTags(
+            tags = NoteTag.toStorageString(tags),
+            noteId = noteId,
+        )
     }
 
     override suspend fun deleteNote(noteId: Long) {
-        handler.await {
-            reader_notesQueries.deleteNote(noteId)
-        }
+        database.reader_notesQueries.deleteNote(noteId)
     }
 
     override suspend fun deleteNotesByMangaId(mangaId: Long) {
-        handler.await {
-            reader_notesQueries.deleteNotesByMangaId(mangaId)
-        }
+        database.reader_notesQueries.deleteNotesByMangaId(mangaId)
     }
 
     override suspend fun deleteNotesByChapterId(chapterId: Long) {
-        handler.await {
-            reader_notesQueries.deleteNotesByChapterId(chapterId)
-        }
+        database.reader_notesQueries.deleteNotesByChapterId(chapterId)
     }
 
     override suspend fun getNotesForAiContext(mangaId: Long): List<ReaderNote> {
-        return handler.awaitList {
-            reader_notesQueries.getNotesByMangaId(mangaId, ::mapReaderNote)
-        }
+        return database.reader_notesQueries
+            .getNotesByMangaId(mangaId, ::mapReaderNote)
+            .awaitAsList()
     }
 
     override suspend fun getAllRecentNotes(limit: Int): List<ReaderNoteWithManga> {
-        return handler.awaitList {
-            reader_notesQueries.getAllRecentNotes(limit.toLong(), ::mapReaderNoteWithManga)
-        }
+        return database.reader_notesQueries
+            .getAllRecentNotes(limit.toLong(), ::mapReaderNoteWithManga)
+            .awaitAsList()
     }
 
     override suspend fun searchNotesByMangaTitle(query: String, limit: Int): List<ReaderNoteWithManga> {
-        return handler.awaitList {
-            reader_notesQueries.searchNotesByMangaTitle(query, limit.toLong(), ::mapReaderNoteWithManga)
-        }
+        return database.reader_notesQueries
+            .searchNotesByMangaTitle(query, limit.toLong(), ::mapReaderNoteWithManga)
+            .awaitAsList()
     }
 
     override suspend fun searchNotesInManga(mangaId: Long, query: String): List<ReaderNote> {
-        return handler.awaitList {
-            reader_notesQueries.searchNotesInManga(mangaId, query, ::mapReaderNote)
-        }
+        return database.reader_notesQueries
+            .searchNotesInManga(mangaId, query, ::mapReaderNote)
+            .awaitAsList()
     }
 
     override suspend fun searchNotesByTag(mangaId: Long, tag: NoteTag): List<ReaderNote> {
-        return handler.awaitList {
-            reader_notesQueries.searchNotesByTag(mangaId, tag.name, ::mapReaderNote)
-        }
+        return database.reader_notesQueries
+            .searchNotesByTag(mangaId, tag.name, ::mapReaderNote)
+            .awaitAsList()
     }
 
     private fun mapReaderNote(

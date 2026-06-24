@@ -1,7 +1,10 @@
 package tachiyomi.data.ai
 
+import app.cash.sqldelight.async.coroutines.awaitAsOne
+import app.cash.sqldelight.async.coroutines.awaitAsOneOrNull
 import kotlinx.coroutines.flow.Flow
-import tachiyomi.data.DatabaseHandler
+import tachiyomi.data.Database
+import tachiyomi.data.subscribeToList
 import tachiyomi.domain.ai.model.AiConversation
 import tachiyomi.domain.ai.model.AiConversationCreate
 import tachiyomi.domain.ai.model.AiMessage
@@ -11,60 +14,60 @@ import tachiyomi.domain.ai.repository.AiConversationRepository
 import java.util.Date
 
 class AiConversationRepositoryImpl(
-    private val handler: DatabaseHandler,
+    private val database: Database,
 ) : AiConversationRepository {
 
     override fun getAllConversations(): Flow<List<AiConversation>> {
-        return handler.subscribeToList {
-            ai_conversationsQueries.getAllConversations(::mapConversation)
-        }
+        return database.ai_conversationsQueries
+            .getAllConversations(::mapConversation)
+            .subscribeToList()
     }
 
     override fun getConversationsForManga(mangaId: Long): Flow<List<AiConversation>> {
-        return handler.subscribeToList {
-            ai_conversationsQueries.getConversationsForManga(mangaId, ::mapConversation)
-        }
+        return database.ai_conversationsQueries
+            .getConversationsForManga(mangaId, ::mapConversation)
+            .subscribeToList()
     }
 
     override fun getGeneralConversations(): Flow<List<AiConversation>> {
-        return handler.subscribeToList {
-            ai_conversationsQueries.getGeneralConversations(::mapConversation)
-        }
+        return database.ai_conversationsQueries
+            .getGeneralConversations(::mapConversation)
+            .subscribeToList()
     }
 
     override suspend fun getConversationById(id: Long): AiConversation? {
-        return handler.awaitOneOrNull {
-            ai_conversationsQueries.getConversationById(id, ::mapConversation)
-        }
+        return database.ai_conversationsQueries
+            .getConversationById(id, ::mapConversation)
+            .awaitAsOneOrNull()
     }
 
     override fun getMessagesForConversation(conversationId: Long): Flow<List<AiMessage>> {
-        return handler.subscribeToList {
-            ai_conversationsQueries.getMessagesForConversation(conversationId, ::mapMessage)
-        }
+        return database.ai_conversationsQueries
+            .getMessagesForConversation(conversationId, ::mapMessage)
+            .subscribeToList()
     }
 
     override suspend fun createConversation(conversation: AiConversationCreate): Long {
-        return handler.awaitOneExecutable(inTransaction = true) {
-            ai_conversationsQueries.insertConversation(
+        return database.transactionWithResult {
+            database.ai_conversationsQueries.insertConversation(
                 mangaId = conversation.mangaId,
                 title = conversation.title,
                 createdAt = Date(),
                 updatedAt = Date(),
             )
-            ai_conversationsQueries.lastInsertRowId()
+            database.ai_conversationsQueries.lastInsertRowId().awaitAsOne()
         }
     }
 
     override suspend fun addMessage(message: AiMessageCreate) {
-        handler.await(inTransaction = true) {
-            ai_conversationsQueries.insertMessage(
+        database.transaction {
+            database.ai_conversationsQueries.insertMessage(
                 conversationId = message.conversationId,
                 role = message.role.name.lowercase(),
                 content = message.content,
                 createdAt = Date(),
             )
-            ai_conversationsQueries.updateConversationTimestamp(
+            database.ai_conversationsQueries.updateConversationTimestamp(
                 id = message.conversationId,
                 updatedAt = Date(),
             )
@@ -72,33 +75,23 @@ class AiConversationRepositoryImpl(
     }
 
     override suspend fun updateConversationTitle(id: Long, title: String) {
-        handler.await {
-            ai_conversationsQueries.updateConversationTitle(title, id)
-        }
+        database.ai_conversationsQueries.updateConversationTitle(title, id)
     }
 
     override suspend fun deleteConversation(id: Long) {
-        handler.await {
-            ai_conversationsQueries.deleteConversation(id)
-        }
+        database.ai_conversationsQueries.deleteConversation(id)
     }
 
     override suspend fun deleteConversationsForManga(mangaId: Long) {
-        handler.await {
-            ai_conversationsQueries.deleteConversationsForManga(mangaId)
-        }
+        database.ai_conversationsQueries.deleteConversationsForManga(mangaId)
     }
 
     override suspend fun deleteGeneralConversations() {
-        handler.await {
-            ai_conversationsQueries.deleteGeneralConversations()
-        }
+        database.ai_conversationsQueries.deleteGeneralConversations()
     }
 
     override suspend fun getConversationCount(): Long {
-        return handler.awaitOne {
-            ai_conversationsQueries.countConversations()
-        }
+        return database.ai_conversationsQueries.countConversations().awaitAsOne()
     }
 
     private fun mapConversation(
