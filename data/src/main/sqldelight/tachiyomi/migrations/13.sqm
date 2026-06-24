@@ -1,1 +1,2 @@
-ALTER TABLE extension_store ADD COLUMN extension_list_url TEXT;
+-- no-op: contenido reubicado a 22.sqm para que las instalaciones existentes (esquema v22) reciban
+-- extension_store/memo. Ver 22.sqm. Placeholder para mantener la secuencia de migraciones contigua.

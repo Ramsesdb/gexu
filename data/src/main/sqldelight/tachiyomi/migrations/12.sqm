@@ -1,2 +1,2 @@
-ALTER TABLE mangas ADD COLUMN memo BLOB NOT NULL DEFAULT '{}';
-ALTER TABLE chapters ADD COLUMN memo BLOB NOT NULL DEFAULT '{}';
+-- no-op: contenido reubicado a 22.sqm para que las instalaciones existentes (esquema v22) reciban
+-- extension_store/memo. Ver 22.sqm. Placeholder para mantener la secuencia de migraciones contigua.

@@ -1,0 +1,27 @@
+import kotlin.Boolean;
+
+-- Fase 3 fix: upstream's extension_store / memo / extension_list_url changes were
+-- originally inserted at migrations 11/12/13 (mid-sequence). Existing fork databases
+-- are already at schema version 22 (fork migrations 1-10 + 16-21), so they skipped
+-- 11/12/13 and never received these objects -> "no such table: extension_store".
+-- Relocating them here (above v22) so existing installs upgrade in place.
+
+CREATE TABLE extension_store(
+    index_url TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    badge_label TEXT NOT NULL,
+    signing_key TEXT NOT NULL,
+    contact_website TEXT NOT NULL,
+    contact_discord TEXT,
+    is_legacy INTEGER AS Boolean NOT NULL
+);
+
+INSERT INTO extension_store(index_url, name, badge_label, signing_key, contact_website, contact_discord, is_legacy)
+SELECT base_url || '/repo.json', name, coalesce(short_name, name), signing_key_fingerprint, website, NULL, 1 FROM extension_repos;
+
+DROP TABLE extension_repos;
+
+ALTER TABLE extension_store ADD COLUMN extension_list_url TEXT;
+
+ALTER TABLE mangas ADD COLUMN memo BLOB NOT NULL DEFAULT '{}';
+ALTER TABLE chapters ADD COLUMN memo BLOB NOT NULL DEFAULT '{}';
